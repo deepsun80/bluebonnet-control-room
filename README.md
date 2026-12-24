@@ -7,7 +7,10 @@ Bluebonnet CPA is a fictional firm. All data is fictional.
 
 ## Run it
 
-Needs Node 22.18 or later.
+Needs Node 22.18 or later, and a Supabase project. Put these in `.env.local`:
+
+- `SUPABASE_URL`
+- `SUPABASE_SECRET_KEY` (server only)
 
 ```bash
 npm install
