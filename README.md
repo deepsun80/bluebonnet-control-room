@@ -11,6 +11,7 @@ Needs Node 22.18 or later, and a Supabase project. Put these in `.env.local`:
 
 - `SUPABASE_URL`
 - `SUPABASE_SECRET_KEY` (server only)
+- `ANTHROPIC_API_KEY` (server only; use a key from a workspace with a spend cap)
 
 ```bash
 npm install

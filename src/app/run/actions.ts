@@ -1,7 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { saveDocument, type UploadResult } from "@/lib/documents";
+import { startRun } from "@/lib/runs";
 
 // A server action can be called by a direct POST, not only by the form, so
 // saveDocument does every check itself. There is no sign-in: local use only.
@@ -20,4 +22,17 @@ export async function uploadInvoice(
     console.error("[upload]", error);
     return { ok: false, message: "The upload failed. See the server log." };
   }
+}
+
+/** Also callable by a direct POST. It spends model tokens: local use only. */
+export async function runInvoice(_previous: string | null, formData: FormData): Promise<string | null> {
+  let runId: string;
+  try {
+    runId = await startRun(String(formData.get("documentId")));
+  } catch (error) {
+    console.error("[run]", error);
+    return "The run could not start. See the server log.";
+  }
+  // Outside the try: redirect works by throwing.
+  redirect(`/run?run=${runId}`);
 }

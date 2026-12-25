@@ -1,47 +1,14 @@
 import { LoaderCircle } from "lucide-react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { Fragment, Suspense } from "react";
-import { Arrow } from "@/components/boxes";
-import { steps } from "@/lib/control-room";
+import { Suspense } from "react";
 import { listDocuments, type DocumentRow } from "@/lib/documents";
+import { Harness } from "./harness";
+import { RunButton } from "./run-button";
+import { RunView } from "./run-view";
 import { UploadForm } from "./upload-form";
 
 export const metadata: Metadata = { title: "Run · Bluebonnet Control Room" };
-
-type State = "waiting" | "running" | "passed" | "blocked" | "needs you";
-
-const stateStyles: Record<State, string> = {
-  waiting: "border-zinc-300 bg-white text-zinc-500",
-  running: "border-sky-400 bg-sky-50",
-  passed: "border-emerald-400 bg-emerald-50",
-  blocked: "border-red-500 bg-red-50",
-  "needs you": "border-amber-500 bg-amber-100",
-};
-
-function Harness() {
-  return (
-    <section aria-label="Harness" className="rounded-2xl border-2 border-zinc-300 p-4">
-      <h2 className="mb-4 font-semibold">Harness</h2>
-      <ol className="flex flex-col gap-2 lg:flex-row lg:items-stretch">
-        {steps.map((step, index) => {
-          // Nothing runs yet. Sprint 1 reads each state from run_steps.
-          const state: State = "waiting";
-          return (
-            <Fragment key={step.name}>
-              {index > 0 && <Arrow />}
-              <li className={`flex-1 rounded-xl border-2 p-3 ${stateStyles[state]}`}>
-                <h3 className="font-semibold">{step.name}</h3>
-                <p className="text-sm leading-6">{step.note}</p>
-                <p className="mt-2 text-sm font-medium first-letter:uppercase">{state}</p>
-              </li>
-            </Fragment>
-          );
-        })}
-      </ol>
-    </section>
-  );
-}
 
 async function Documents() {
   await connection();
@@ -63,23 +30,34 @@ async function Documents() {
           <span className="rounded-md bg-zinc-100 px-2 py-0.5 first-letter:uppercase">
             {document.status}
           </span>
+          <a
+            href={`/run/document/${document.id}`}
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium text-sky-700 underline"
+          >
+            View
+          </a>
+          <RunButton documentId={document.id} />
         </li>
       ))}
     </ul>
   );
 }
 
-export default function Run() {
+export default function Run({ searchParams }: PageProps<"/run">) {
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-6 py-10">
       <h1 className="text-3xl font-semibold tracking-tight">Run</h1>
       <p className="max-w-2xl text-base leading-7">
-        Upload an invoice. The steps below do not run yet.
+        Upload an invoice, then run it. The run stops after the checks; no bill is proposed yet.
       </p>
 
       <UploadForm />
 
-      <Harness />
+      <Suspense fallback={<Harness run={null} />}>
+        <RunView searchParams={searchParams} />
+      </Suspense>
 
       <h2 className="mt-2 font-semibold">Uploaded invoices</h2>
       <Suspense

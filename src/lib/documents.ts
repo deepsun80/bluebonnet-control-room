@@ -62,3 +62,19 @@ export async function listDocuments(): Promise<DocumentRow[]> {
   if (error) throw error;
   return data;
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The stored file for one document, or null when there is no such document. */
+export async function loadDocument(id: string): Promise<{ fileName: string; bytes: Uint8Array } | null> {
+  if (!UUID.test(id)) return null;
+  const supabase = supabaseServer();
+
+  const row = await supabase.from("documents").select("file_name, file_path").eq("id", id).maybeSingle();
+  if (row.error) throw row.error;
+  if (!row.data) return null;
+
+  const file = await supabase.storage.from("invoices").download(row.data.file_path);
+  if (file.error) throw file.error;
+  return { fileName: row.data.file_name, bytes: new Uint8Array(await file.data.arrayBuffer()) };
+}
