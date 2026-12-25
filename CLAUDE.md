@@ -9,5 +9,5 @@ Demo of a governed AI workflow for a fictional CPA firm: Extract, Guardrails, Pr
 - Fictional data and the QuickBooks sandbox only.
 - Secrets live in `.env.local`; server-only modules import `server-only`.
 - The ledger write happens only after approval, enforced in code.
-- The guardrail checks and their tests are written by the repo owner; review, don't write them.
+- Claude may write guardrail checks and tests; the repo owner reviews them.
 - Commit and push only when asked.

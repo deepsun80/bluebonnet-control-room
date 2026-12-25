@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { saveDocument, type UploadResult } from "@/lib/documents";
-import { startRun } from "@/lib/runs";
+import { decideRun, retryWrite, startRun } from "@/lib/runs";
 
 // A server action can be called by a direct POST, not only by the form, so
 // saveDocument does every check itself. There is no sign-in: local use only.
@@ -34,5 +34,33 @@ export async function runInvoice(_previous: string | null, formData: FormData): 
     return "The run could not start. See the server log.";
   }
   // Outside the try: redirect works by throwing.
+  redirect(`/run?run=${runId}`);
+}
+
+/** Also callable by a direct POST, so decideRun checks everything itself. Local use only. */
+export async function decideInvoice(_previous: string | null, formData: FormData): Promise<string | null> {
+  const runId = String(formData.get("runId"));
+  const decision = formData.get("decision");
+  if (decision !== "approve" && decision !== "reject") return "Unknown decision.";
+
+  try {
+    const refused = await decideRun(runId, decision, formData.get("seen") === "on");
+    if (refused) return refused;
+  } catch (error) {
+    console.error("[decide]", error);
+    return "The decision could not be saved. See the server log.";
+  }
+  redirect(`/run?run=${runId}`);
+}
+
+/** Also callable by a direct POST. writeBill refuses a run that was not approved. */
+export async function retryInvoiceWrite(_previous: string | null, formData: FormData): Promise<string | null> {
+  const runId = String(formData.get("runId"));
+  try {
+    await retryWrite(runId);
+  } catch (error) {
+    console.error("[retry]", error);
+    return "The retry failed. See the server log.";
+  }
   redirect(`/run?run=${runId}`);
 }

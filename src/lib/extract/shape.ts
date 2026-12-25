@@ -16,6 +16,7 @@ export const extractedInvoice = z.strictObject({
   vendor: z.string(),
   invoiceNumber: z.string(),
   invoiceDate: z.string().describe("As YYYY-MM-DD"),
+  dueDate: z.string().nullable().describe("The printed due date as YYYY-MM-DD, or null if none is printed"),
   lines: z.array(
     z.strictObject({
       quantity: z.number(),

@@ -12,6 +12,7 @@ Needs Node 22.18 or later, and a Supabase project. Put these in `.env.local`:
 - `SUPABASE_URL`
 - `SUPABASE_SECRET_KEY` (server only)
 - `ANTHROPIC_API_KEY` (server only; use a key from a workspace with a spend cap)
+- `QBO_CLIENT_ID`, `QBO_CLIENT_SECRET`, `QBO_REALM_ID`, `QBO_REFRESH_TOKEN` (server only; an Intuit **sandbox** company. The app saves the changing refresh token to `.qbo-token.json`)
 
 ```bash
 npm install

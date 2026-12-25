@@ -1,6 +1,8 @@
 # secrets
 .env*
 !.env.example
+# rotating QuickBooks refresh token
+.qbo-token.json*
 
 # private planning docs (repo is public)
 notes/

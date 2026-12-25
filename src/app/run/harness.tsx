@@ -3,22 +3,46 @@ import { Arrow } from "@/components/boxes";
 import { steps } from "@/lib/control-room";
 import type { Run } from "@/lib/runs";
 
-type State = "waiting" | "running" | "passed" | "warning" | "failed";
+type State =
+  | "waiting"
+  | "running"
+  | "passed"
+  | "warning"
+  | "blocked"
+  | "failed"
+  | "waiting for you"
+  | "approved"
+  | "written"
+  | "rejected";
 
 const stateStyles: Record<State, string> = {
   waiting: "border-zinc-300 bg-white text-zinc-500",
-  running: "border-sky-400 bg-sky-50",
+  running: "animate-pulse border-sky-400 bg-sky-50",
   passed: "border-emerald-400 bg-emerald-50",
   warning: "border-amber-500 bg-amber-100",
+  blocked: "border-red-500 bg-red-50",
   failed: "border-red-500 bg-red-50",
+  "waiting for you": "border-sky-500 bg-sky-100",
+  approved: "border-emerald-400 bg-emerald-50",
+  written: "border-emerald-400 bg-emerald-50",
+  rejected: "border-red-500 bg-red-50",
 };
 
+// The step names on screen are the stored step names with a capital.
 function stateOf(name: string, run: Run | null): State {
-  if (name === "Guardrails" && run?.guardrails) {
-    return run.guardrails.removed.length > 0 ? "warning" : "passed";
+  const stored = run?.steps[name.toLowerCase()];
+  if (name === "Approve") {
+    if (stored === "needs_approval") return "waiting for you";
+    if (stored === "passed") return "approved";
+    if (stored === "blocked") return "rejected";
   }
-  const stored = name === "Extract" ? run?.extract?.state : undefined;
-  return stored === "passed" || stored === "failed" || stored === "running" ? stored : "waiting";
+  if (name === "Act" && stored === "passed") return "written";
+  // The white-text check is done by then, but the total check waits for the model.
+  if (name === "Guardrails" && stored === "running" && run!.steps.extract === "running") return "waiting";
+  if (name === "Guardrails" && stored === "passed" && run!.removed.length > 0) return "warning";
+  return stored === "passed" || stored === "blocked" || stored === "failed" || stored === "running"
+    ? stored
+    : "waiting";
 }
 
 export function Harness({ run }: { run: Run | null }) {

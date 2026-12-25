@@ -50,7 +50,7 @@ export default function Run({ searchParams }: PageProps<"/run">) {
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-6 py-10">
       <h1 className="text-3xl font-semibold tracking-tight">Run</h1>
       <p className="max-w-2xl text-base leading-7">
-        Upload an invoice, then run it. The run stops after the checks; no bill is proposed yet.
+        Upload an invoice, then run it. The run pauses for your approval, then writes the bill to the QuickBooks sandbox.
       </p>
 
       <UploadForm />

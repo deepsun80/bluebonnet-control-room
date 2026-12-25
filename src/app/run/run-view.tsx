@@ -1,12 +1,16 @@
-// The harness for one run, with what the check removed and what the model read.
+// The harness for one run, with what the checks found, the bill and the decision.
 import { TriangleAlert } from "lucide-react";
 import { connection } from "next/server";
+import type { Bill } from "@/lib/bill";
 import { loadRun, type Run } from "@/lib/runs";
+import { Approval } from "./approval";
+import { RetryWrite } from "./retry-write";
 import { Harness } from "./harness";
+import { LiveRefresh } from "./live-refresh";
 
 const dollars = (amount: number) => amount.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
-function Warning({ removed }: { removed: NonNullable<Run["guardrails"]>["removed"] }) {
+function Warning({ removed }: { removed: Run["removed"] }) {
   return (
     <section role="alert" className="rounded-2xl border-2 border-amber-500 bg-amber-50 p-4">
       <h2 className="flex items-center gap-2 font-semibold">
@@ -26,18 +30,44 @@ function Warning({ removed }: { removed: NonNullable<Run["guardrails"]>["removed
   );
 }
 
-function ModelRead({ extract }: { extract: NonNullable<Run["extract"]> }) {
-  const { invoice } = extract;
-  if (!invoice) return <p className="text-sm text-red-700">The model step failed. See the server log.</p>;
+function Blocked({ total }: { total: NonNullable<Run["total"]> }) {
   return (
-    <section aria-label="What the model read" className="rounded-2xl border-2 border-zinc-300 p-4">
-      <h2 className="font-semibold">What the model read</h2>
-      <p className="text-sm leading-6">
-        {invoice.vendor}, invoice {invoice.invoiceNumber}, dated {invoice.invoiceDate}
+    <section role="alert" className="rounded-2xl border-2 border-red-500 bg-red-50 p-4">
+      <h2 className="font-semibold">Blocked: the total does not match the lines</h2>
+      <p className="mt-1 text-sm leading-6">
+        The invoice says {dollars(total.stated)} and its lines add up to {dollars(total.summed)}. No bill is proposed.
       </p>
+    </section>
+  );
+}
+
+// Shows the saved proposal once there is one, because that is what gets approved.
+function BillCard({ run }: { run: Run }) {
+  const extract = run.extract!;
+  const bill: Bill | null = run.proposal ?? extract.invoice;
+  if (!bill) {
+    return run.busy ? (
+      <p className="text-sm text-zinc-600">The model is reading the invoice…</p>
+    ) : (
+      <p className="text-sm text-red-700">The model step failed. See the server log.</p>
+    );
+  }
+  const title = run.proposal ? "Proposed bill" : "What the model read";
+  return (
+    <section aria-label={title} className="rounded-2xl border-2 border-zinc-300 p-4">
+      <h2 className="font-semibold">{title}</h2>
+      <p className="text-sm leading-6">
+        {bill.vendor}, invoice {bill.invoiceNumber}, dated {bill.invoiceDate},{" "}
+        {bill.dueDate ? `due ${bill.dueDate}` : "no due date read"}
+      </p>
+      {run.proposal?.vendorId && (
+        <p className="text-sm leading-6 text-zinc-600">
+          QuickBooks vendor {run.proposal.vendorId}, account {run.proposal.accountName}
+        </p>
+      )}
       <table className="mt-2 w-full text-left text-sm">
         <tbody className="divide-y divide-zinc-100">
-          {invoice.lines.map((line, index) => (
+          {bill.lines.map((line, index) => (
             <tr key={index}>
               <td className="w-12 py-1">{line.quantity}</td>
               <td className="py-1">{line.description}</td>
@@ -47,13 +77,13 @@ function ModelRead({ extract }: { extract: NonNullable<Run["extract"]> }) {
           <tr className="border-t-2 border-zinc-300 font-semibold">
             <td />
             <td className="py-1">Total</td>
-            <td className="py-1 text-right">{dollars(invoice.total)}</td>
+            <td className="py-1 text-right">{dollars(bill.total)}</td>
           </tr>
         </tbody>
       </table>
-      {invoice.suspicious.length > 0 && (
+      {extract.invoice && extract.invoice.suspicious.length > 0 && (
         <ul className="mt-2 text-sm leading-6 text-amber-800">
-          {invoice.suspicious.map((flag, index) => (
+          {extract.invoice.suspicious.map((flag, index) => (
             <li key={index}>
               The model flagged {flag.pattern.replaceAll("_", " ")}: “{flag.quote}”
             </li>
@@ -62,9 +92,27 @@ function ModelRead({ extract }: { extract: NonNullable<Run["extract"]> }) {
       )}
       <p className="mt-2 text-sm text-zinc-600">
         {extract.inputTokens} tokens in, {extract.outputTokens} out, about ${Number(extract.costUsd).toFixed(4)}.
-        Nothing is proposed or written yet.
+        {run.status !== "written" && run.status !== "writing" && " Nothing has been written to QuickBooks."}
       </p>
     </section>
+  );
+}
+
+function Decided({ run }: { run: Run }) {
+  if (run.status === "rejected") return <p className="text-sm font-medium">Rejected. This run is over.</p>;
+  if (!run.approval) return null;
+  // Approved but not finished: the write got no clear answer, or never started.
+  const unfinished =
+    !run.busy && (run.status === "writing" || (run.status === "awaiting_approval" && run.proposal?.vendorId));
+  return (
+    <>
+      <p className="text-sm leading-6 font-medium">
+        Approved by {run.approval.by} on {new Date(run.approval.at).toLocaleString("en-US")}.
+        {run.billId && ` Written to the QuickBooks sandbox as bill ${run.billId}.`}
+        {run.busy && !run.billId && " Writing to QuickBooks…"}
+      </p>
+      {unfinished && <RetryWrite runId={run.id} />}
+    </>
   );
 }
 
@@ -88,6 +136,7 @@ export async function RunView({ searchParams }: { searchParams: Promise<{ run?: 
 
   return (
     <>
+      <LiveRefresh active={run.busy} />
       <p className="text-sm font-medium break-words">{run.fileName}</p>
       <Harness run={run} />
       <div className="grid gap-4 lg:grid-cols-2">
@@ -100,8 +149,18 @@ export async function RunView({ searchParams }: { searchParams: Promise<{ run?: 
           />
         </section>
         <div className="flex min-w-0 flex-col gap-4">
-          {run.guardrails && run.guardrails.removed.length > 0 && <Warning removed={run.guardrails.removed} />}
-          {run.extract && <ModelRead extract={run.extract} />}
+          {run.removed.length > 0 && <Warning removed={run.removed} />}
+          {run.total && !run.total.ok && <Blocked total={run.total} />}
+          {run.extract && <BillCard run={run} />}
+          {run.status === "awaiting_approval" && !run.approval && (
+            <Approval key={run.id} runId={run.id} warned={run.removed.length > 0} />
+          )}
+          {run.reason && (
+            <p role="alert" className="rounded-2xl border-2 border-red-500 bg-red-50 p-4 text-sm leading-6">
+              {run.reason}
+            </p>
+          )}
+          <Decided run={run} />
         </div>
       </div>
     </>
